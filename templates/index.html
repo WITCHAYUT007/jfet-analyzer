@@ -55,8 +55,6 @@ canvas.graph{width:100%;height:320px;display:block}
 
     <label for="bias">วงจรไบอัส</label>
     <select id="bias"></select>
-    <div style="margin-top:6px"><span class="casechip" id="caseChip">EE02</span></div>
-
     <div id="fields"></div>
 
     <button class="calc" id="calcBtn" type="button">คำนวณจุด Q</button>
@@ -66,7 +64,7 @@ canvas.graph{width:100%;height:320px;display:block}
 
   <main>
     <section class="card">
-      <h2>ผลจุดทำงาน (Q-point) <span class="badge" id="statusBadge">—</span><span class="casechip" id="caseChip2">EE02</span></h2>
+      <h2>ผลจุดทำงาน (Q-point) <span class="badge" id="statusBadge">—</span></h2>
       <div class="qgrid">
         <div class="qcard"><div class="k">I<sub>DQ</sub></div><div class="v" id="v-idq">—</div></div>
         <div class="qcard"><div class="k">V<sub>GSQ</sub></div><div class="v" id="v-vgsq">—</div></div>
@@ -103,15 +101,15 @@ const VALID_BIAS = {
   emos:["fixed","divider","feedback"]
 };
 const CIRCUIT_TEXT = {
-  EE01:"<b>EE01 JFET Fixed:</b> +VDD → RD → Drain · Gate bias VG กำหนด VGS โดยตรง (Source ต่อกราวด์, RS=0). สัญลักษณ์ JFET: ลูกศร Gate ชี้เข้าช่องนำ",
-  EE02:"<b>EE02 JFET Self:</b> +VDD → RD → Drain · Gate อ้างกราวด์ผ่าน RG · Source → RS → กราวด์ จึง VGS = −ID·RS",
-  EE03:"<b>EE03 JFET Divider:</b> VDD → R1 → โหนด Gate → R2 → กราวด์ ได้ VG จากตัวแบ่งแรงดัน แล้ว VGS = VG − ID·RS",
-  EE04:"<b>EE04 d-MOSFET Fixed:</b> +VDD → RD → Drain · Gate bias VG (บวกได้ภายใต้โมเดล depletion) · Source ต่อกราวด์",
-  EE05:"<b>EE05 d-MOSFET Self:</b> Gate อ้างกราวด์ · Source → RS → กราวด์ จึง VGS = −ID·RS (ใช้สมการ Shockley เช่น JFET)",
-  EE06:"<b>EE06 d-MOSFET Divider:</b> VG จาก R1/R2 แล้ว VGS = VG − ID·RS ผ่าน RS ที่ Source",
-  EE07:"<b>EE07 e-MOSFET Fixed:</b> +VDD → RD → Drain · Gate bias VG ต้องสูงกว่า VT อุปกรณ์จึงนำกระแส · Source ต่อกราวด์. สัญลักษณ์ MOSFET: Gate แยกอิสระจากช่องนำ",
-  EE08:"<b>EE08 e-MOSFET Divider:</b> VG จาก R1/R2 และ VGS = VG − ID·RS ต้องมากกว่า VT จึงจะเปิด",
-  EE09:"<b>EE09 e-MOSFET Feedback:</b> Drain ต่อกลับ Gate ผ่าน RG (IG≈0 จึง VG≈VD) · Source ต่อกราวด์ · VGS = VD = VDD − ID·RD"
+  EE01:"<b>JFET Fixed Bias:</b> +VDD → RD → Drain · Gate bias VG กำหนด VGS โดยตรง (Source ต่อกราวด์, RS=0). สัญลักษณ์ JFET: ลูกศร Gate ชี้เข้าช่องนำ",
+  EE02:"<b>JFET Self-Bias:</b> +VDD → RD → Drain · Gate อ้างกราวด์ผ่าน RG · Source → RS → กราวด์ จึง VGS = −ID·RS",
+  EE03:"<b>JFET Voltage-Divider:</b> VDD → R1 → โหนด Gate → R2 → กราวด์ ได้ VG จากตัวแบ่งแรงดัน แล้ว VGS = VG − ID·RS",
+  EE04:"<b>d-MOSFET Fixed Bias:</b> +VDD → RD → Drain · Gate bias VG (บวกได้ภายใต้โมเดล depletion) · Source ต่อกราวด์",
+  EE05:"<b>d-MOSFET Self-Bias:</b> Gate อ้างกราวด์ · Source → RS → กราวด์ จึง VGS = −ID·RS (ใช้สมการ Shockley เช่น JFET)",
+  EE06:"<b>d-MOSFET Voltage-Divider:</b> VG จาก R1/R2 แล้ว VGS = VG − ID·RS ผ่าน RS ที่ Source",
+  EE07:"<b>e-MOSFET Fixed Bias:</b> +VDD → RD → Drain · Gate bias VG ต้องสูงกว่า VT อุปกรณ์จึงนำกระแส · Source ต่อกราวด์. สัญลักษณ์ MOSFET: Gate แยกอิสระจากช่องนำ",
+  EE08:"<b>e-MOSFET Voltage-Divider:</b> VG จาก R1/R2 และ VGS = VG − ID·RS ต้องมากกว่า VT จึงจะเปิด",
+  EE09:"<b>e-MOSFET Drain Feedback:</b> Drain ต่อกลับ Gate ผ่าน RG (IG≈0 จึง VG≈VD) · Source ต่อกราวด์ · VGS = VD = VDD − ID·RD"
 };
 
 let lastResult = null;
@@ -183,7 +181,7 @@ function renderFields(values){
   if (biasSel.value === "feedback"){
     const note = document.createElement("p");
     note.style.fontSize = ".82rem"; note.style.color = "#cfe3ee";
-    note.textContent = "EE09: ไม่ใช้ RS (Source ต่อกราวด์) และ RD เป็นตัวกำหนดทั้งโหลด Drain และ Feedback ไป Gate ผ่าน RG";
+    note.textContent = "วงจร Feedback นี้ไม่ใช้ RS (Source ต่อกราวด์) และ RD เป็นตัวกำหนดทั้งโหลด Drain และ Feedback ไป Gate ผ่าน RG";
     fs.appendChild(note);
   }
   wrap.appendChild(fs);
@@ -192,8 +190,6 @@ function renderFields(values){
 
 function updateCircuitText(){
   const code = comboToCase(deviceSel.value, biasSel.value);
-  $("caseChip").textContent = code;
-  $("caseChip2").textContent = code;
   $("circuitBox").innerHTML = CIRCUIT_TEXT[code] || "";
 }
 
@@ -257,7 +253,7 @@ function renderResult(r){
   const biasEq = r.bias === "fixed"
     ? `VGS = VG = ${r.vg0_v} V`
     : `VGS = ${r.vg0_v} − ID×${r.reff_kohm} (V, mA, kΩ)`;
-  $("eqLine").textContent = `${DEVICE_LABEL[r.device]} / ${BIAS_LABEL[r.bias]} (${r.case}) · ${devEq} · ${biasEq}`;
+  $("eqLine").textContent = `${DEVICE_LABEL[r.device]} / ${BIAS_LABEL[r.bias]} · ${devEq} · ${biasEq}`;
   $("msgLine").textContent = r.message +
     (r.saturation_limit_v !== null && r.saturation_limit_v !== undefined
       ? ` เกณฑ์ Saturation: VDSQ ต้อง ≥ ${r.saturation_limit_v} V` : "");
