@@ -84,7 +84,7 @@ Physical Root: `ID >= 0` และ `VGS` อยู่ในช่วงใช้
 ```text
 fet_solver.py        ตัวแก้สมการหลัก (9 เคส EE01-EE09) ใช้โดย Flask และทดสอบได้จาก CLI
 app.py               Flask server: หน้าเว็บ + POST /api/solve (JSON in/out)
-templates/index.html หน้าเว็บเดียว: เลือก FET/วงจร, ช่องค่าตามวงจร, ปุ่ม Preset EE01-EE09,
+templates/index.html หน้าเว็บเดียว: เลือก FET/วงจร และช่องค่าตามวงจร,
                      การ์ดผล Q + Node Voltages + สถานะ, กราฟ 2 ชุด (Canvas), คำอธิบายสมการ
 test_fet_solver.py   สคริปต์ตรวจค่าอ้างอิง EE01-EE09 ด้วย assert (รันด้วย python ตรง)
 docs/lab06_design.md เอกสารฉบับนี้

@@ -57,11 +57,6 @@ canvas.graph{width:100%;height:320px;display:block}
     <select id="bias"></select>
     <div style="margin-top:6px"><span class="casechip" id="caseChip">EE02</span></div>
 
-    <fieldset>
-      <legend>Preset อ้างอิง (EE01–EE09)</legend>
-      <div class="presets" id="presetButtons"></div>
-    </fieldset>
-
     <div id="fields"></div>
 
     <button class="calc" id="calcBtn" type="button">คำนวณจุด Q</button>
@@ -200,9 +195,6 @@ function updateCircuitText(){
   $("caseChip").textContent = code;
   $("caseChip2").textContent = code;
   $("circuitBox").innerHTML = CIRCUIT_TEXT[code] || "";
-  document.querySelectorAll("#presetButtons button").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.code === code);
-  });
 }
 
 function markPresetNone(){ /* เปลี่ยนค่าเองแล้ว: ไม่ต้องเปลี่ยนปุ่ม active จนกว่าจะกด preset ใหม่ */ }
@@ -376,13 +368,6 @@ function loadPreset(code){
   biasSel.value = preset.bias;
   renderFields(preset.params);
   calculate();
-}
-
-for (const code of Object.keys(PRESETS).sort()){
-  const btn = document.createElement("button");
-  btn.type = "button"; btn.textContent = code; btn.dataset.code = code;
-  btn.addEventListener("click", () => loadPreset(code));
-  $("presetButtons").appendChild(btn);
 }
 
 deviceSel.addEventListener("change", () => {
