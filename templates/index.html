@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab 06 · FET Bias &amp; Q-Point Analyzer</title>
+<style>
+:root{--paper:#f3f7fa;--ink:#17344b;--navy:#103658;--teal:#07766e;--line:#cedde7;--muted:#486275}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 Tahoma,Arial,sans-serif}
+.layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;max-width:1280px;margin:0 auto;padding:16px}
+aside{background:var(--navy);color:#fff;border-radius:12px;padding:20px;align-self:start;position:sticky;top:16px}
+aside h1{font-size:1.25rem;margin:4px 0 6px;line-height:1.35}
+aside .sub{color:#aee2dd;font-size:.82rem;margin:0 0 14px}
+aside label{display:block;font-size:.85rem;font-weight:700;margin:12px 0 4px}
+aside select,aside input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;font-size:1rem;background:#fff;color:var(--ink)}
+aside .unit{font-size:.78rem;color:#cfe3ee}
+fieldset{border:1px solid #3d6a8a;border-radius:9px;margin:14px 0 0;padding:10px 12px 12px}
+legend{font-size:.82rem;font-weight:700;color:#aee2dd;padding:0 4px}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.presets button{background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 11px;cursor:pointer;font-size:.85rem}
+.presets button.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.calc{width:100%;margin-top:16px;padding:11px;background:var(--teal);color:#fff;border:0;border-radius:8px;font-size:1.05rem;font-weight:700;cursor:pointer}
+.circuit{background:#eaf6f2;color:#17344b;border-radius:8px;padding:10px 12px;font-size:.85rem;margin-top:14px}
+.circuit b{color:var(--navy)}
+main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+.card h2{margin:0 0 10px;font-size:1.05rem;color:var(--navy)}
+.badge{display:inline-block;padding:3px 12px;border-radius:999px;font-weight:800;font-size:.9rem;color:#fff;background:#888}
+.badge.ok{background:#1a7f4b}.badge.warning{background:#b26a00}.badge.cutoff{background:#38618f}.badge.invalid,.badge.error{background:#b3261e}
+.casechip{background:#eaf2f8;border-radius:999px;padding:3px 12px;font-size:.85rem;font-weight:700;color:var(--navy);margin-left:8px}
+.qgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.qcard{background:#f6fafc;border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+.qcard .k{font-size:.8rem;color:var(--muted);font-weight:700}
+.qcard .v{font-size:1.15rem;font-weight:800;color:var(--navy)}
+.msg{margin-top:10px;font-size:.9rem}
+canvas.graph{width:100%;height:320px;display:block}
+.figcap{font-size:.82rem;color:var(--muted);margin-top:6px}
+.eq{font-family:Consolas,monospace;background:#f4f7fb;border-radius:7px;padding:8px 12px;font-size:.88rem;margin-top:10px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static}.qgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <p class="sub">ENG29 2121 · LAB 06</p>
+    <h1>FET Bias &amp; Q-Point Analyzer</h1>
+    <p class="sub">เลือกชนิด FET และวงจรไบอัส ปรับค่า แล้วดูจุด Q จากสมการจริง</p>
+
+    <label for="device">ชนิด FET</label>
+    <select id="device">
+      <option value="jfet">JFET</option>
+      <option value="dmos">d-MOSFET (Depletion)</option>
+      <option value="emos">e-MOSFET (Enhancement)</option>
+    </select>
+
+    <label for="bias">วงจรไบอัส</label>
+    <select id="bias"></select>
+    <div style="margin-top:6px"><span class="casechip" id="caseChip">EE02</span></div>
+
+    <fieldset>
+      <legend>Preset อ้างอิง (EE01–EE09)</legend>
+      <div class="presets" id="presetButtons"></div>
+    </fieldset>
+
+    <div id="fields"></div>
+
+    <button class="calc" id="calcBtn" type="button">คำนวณจุด Q</button>
+
+    <div class="circuit" id="circuitBox"></div>
+  </aside>
+
+  <main>
+    <section class="card">
+      <h2>ผลจุดทำงาน (Q-point) <span class="badge" id="statusBadge">—</span><span class="casechip" id="caseChip2">EE02</span></h2>
+      <div class="qgrid">
+        <div class="qcard"><div class="k">I<sub>DQ</sub></div><div class="v" id="v-idq">—</div></div>
+        <div class="qcard"><div class="k">V<sub>GSQ</sub></div><div class="v" id="v-vgsq">—</div></div>
+        <div class="qcard"><div class="k">V<sub>DSQ</sub></div><div class="v" id="v-vdsq">—</div></div>
+        <div class="qcard"><div class="k">V<sub>G</sub></div><div class="v" id="v-vg">—</div></div>
+        <div class="qcard"><div class="k">V<sub>S</sub></div><div class="v" id="v-vs">—</div></div>
+        <div class="qcard"><div class="k">V<sub>D</sub></div><div class="v" id="v-vd">—</div></div>
+      </div>
+      <div class="eq" id="eqLine">—</div>
+      <div class="msg" id="msgLine">กำลังโหลด…</div>
+    </section>
+
+    <section class="card">
+      <h2>Transfer Characteristic + Bias Line</h2>
+      <canvas class="graph" id="transferCanvas"></canvas>
+      <div class="figcap">เส้นน้ำเงิน: สมการอุปกรณ์เทียบ V<sub>GS</sub> · เส้นส้ม: ความสัมพันธ์วงจรไบอัส · ดาวแดง: จุด Q (จุดตัดของสองสมการ)</div>
+    </section>
+
+    <section class="card">
+      <h2>DC Drain Load Line</h2>
+      <canvas class="graph" id="loadCanvas"></canvas>
+      <div class="figcap">เส้นโหลดจากวงจร Drain: I<sub>D</sub> = (V<sub>DD</sub> − V<sub>DS</sub>)/(R<sub>D</sub>+R<sub>S</sub>) · ดาวแดง: จุด Q (V<sub>DSQ</sub>, I<sub>DQ</sub>)</div>
+    </section>
+  </main>
+</div>
+
+<script>
+const PRESETS = {{ presets_json | safe }};
+const DEVICE_LABEL = {jfet:"JFET", dmos:"d-MOSFET", emos:"e-MOSFET"};
+const BIAS_LABEL = {fixed:"Fixed Bias", self:"Self-Bias", divider:"Voltage-Divider Bias", feedback:"Drain-to-Gate Feedback Bias"};
+const VALID_BIAS = {
+  jfet:["fixed","self","divider"],
+  dmos:["fixed","self","divider"],
+  emos:["fixed","divider","feedback"]
+};
+const CIRCUIT_TEXT = {
+  EE01:"<b>EE01 JFET Fixed:</b> +VDD → RD → Drain · Gate bias VG กำหนด VGS โดยตรง (Source ต่อกราวด์, RS=0). สัญลักษณ์ JFET: ลูกศร Gate ชี้เข้าช่องนำ",
+  EE02:"<b>EE02 JFET Self:</b> +VDD → RD → Drain · Gate อ้างกราวด์ผ่าน RG · Source → RS → กราวด์ จึง VGS = −ID·RS",
+  EE03:"<b>EE03 JFET Divider:</b> VDD → R1 → โหนด Gate → R2 → กราวด์ ได้ VG จากตัวแบ่งแรงดัน แล้ว VGS = VG − ID·RS",
+  EE04:"<b>EE04 d-MOSFET Fixed:</b> +VDD → RD → Drain · Gate bias VG (บวกได้ภายใต้โมเดล depletion) · Source ต่อกราวด์",
+  EE05:"<b>EE05 d-MOSFET Self:</b> Gate อ้างกราวด์ · Source → RS → กราวด์ จึง VGS = −ID·RS (ใช้สมการ Shockley เช่น JFET)",
+  EE06:"<b>EE06 d-MOSFET Divider:</b> VG จาก R1/R2 แล้ว VGS = VG − ID·RS ผ่าน RS ที่ Source",
+  EE07:"<b>EE07 e-MOSFET Fixed:</b> +VDD → RD → Drain · Gate bias VG ต้องสูงกว่า VT อุปกรณ์จึงนำกระแส · Source ต่อกราวด์. สัญลักษณ์ MOSFET: Gate แยกอิสระจากช่องนำ",
+  EE08:"<b>EE08 e-MOSFET Divider:</b> VG จาก R1/R2 และ VGS = VG − ID·RS ต้องมากกว่า VT จึงจะเปิด",
+  EE09:"<b>EE09 e-MOSFET Feedback:</b> Drain ต่อกลับ Gate ผ่าน RG (IG≈0 จึง VG≈VD) · Source ต่อกราวด์ · VGS = VD = VDD − ID·RD"
+};
+
+let lastResult = null;
+
+const $ = id => document.getElementById(id);
+const deviceSel = $("device"), biasSel = $("bias");
+
+function comboToCase(device, bias){
+  for (const [code, p] of Object.entries(PRESETS)){
+    if (p.device === device && p.bias === bias) return code;
+  }
+  return "—";
+}
+
+function populateBias(){
+  const list = VALID_BIAS[deviceSel.value];
+  const current = biasSel.value;
+  biasSel.innerHTML = "";
+  for (const b of list){
+    const o = document.createElement("option");
+    o.value = b; o.textContent = BIAS_LABEL[b];
+    biasSel.appendChild(o);
+  }
+  biasSel.value = list.includes(current) ? current : list[0];
+}
+
+function fieldsFor(device, bias){
+  const f = [
+    {key:"vdd", label:"V_DD แหล่งจ่าย Drain", unit:"V", step:"0.1"},
+    {key:"rd", label:"R_D", unit:"kΩ", step:"0.1"}
+  ];
+  if (device === "jfet" || device === "dmos"){
+    f.push({key:"idss", label:"I_DSS", unit:"mA", step:"0.1"});
+    f.push({key:"vp", label:"V_P = V_GS(off) (ค่าลบ)", unit:"V", step:"0.1"});
+  } else {
+    f.push({key:"vt", label:"V_T Threshold", unit:"V", step:"0.1"});
+    f.push({key:"k", label:"K", unit:"mA/V²", step:"0.1"});
+  }
+  if (bias === "fixed") f.push({key:"vg", label:"V_G แรงดัน Gate Bias", unit:"V", step:"0.1"});
+  if (bias === "self") f.push({key:"rs", label:"R_S", unit:"kΩ", step:"0.1"});
+  if (bias === "divider") {
+    f.push({key:"r1", label:"R_1 (บน)", unit:"kΩ", step:"1"});
+    f.push({key:"r2", label:"R_2 (ล่าง)", unit:"kΩ", step:"1"});
+    f.push({key:"rs", label:"R_S", unit:"kΩ", step:"0.1"});
+  }
+  return f;
+}
+
+let currentFields = [];
+function renderFields(values){
+  const wrap = $("fields");
+  wrap.innerHTML = "";
+  currentFields = fieldsFor(deviceSel.value, biasSel.value);
+  const fs = document.createElement("fieldset");
+  const leg = document.createElement("legend");
+  leg.textContent = "ค่าอุปกรณ์และวงจร";
+  fs.appendChild(leg);
+  for (const field of currentFields){
+    const lab = document.createElement("label");
+    lab.textContent = field.label;
+    const inp = document.createElement("input");
+    inp.type = "number"; inp.step = field.step; inp.id = "in-" + field.key;
+    inp.value = (values && values[field.key] !== undefined) ? values[field.key] : "";
+    inp.addEventListener("input", calculate);
+    const unit = document.createElement("span");
+    unit.className = "unit"; unit.textContent = "หน่วย: " + field.unit;
+    fs.appendChild(lab); fs.appendChild(inp); fs.appendChild(unit);
+  }
+  if (biasSel.value === "feedback"){
+    const note = document.createElement("p");
+    note.style.fontSize = ".82rem"; note.style.color = "#cfe3ee";
+    note.textContent = "EE09: ไม่ใช้ RS (Source ต่อกราวด์) และ RD เป็นตัวกำหนดทั้งโหลด Drain และ Feedback ไป Gate ผ่าน RG";
+    fs.appendChild(note);
+  }
+  wrap.appendChild(fs);
+  updateCircuitText();
+}
+
+function updateCircuitText(){
+  const code = comboToCase(deviceSel.value, biasSel.value);
+  $("caseChip").textContent = code;
+  $("caseChip2").textContent = code;
+  $("circuitBox").innerHTML = CIRCUIT_TEXT[code] || "";
+  document.querySelectorAll("#presetButtons button").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.code === code);
+  });
+}
+
+function markPresetNone(){ /* เปลี่ยนค่าเองแล้ว: ไม่ต้องเปลี่ยนปุ่ม active จนกว่าจะกด preset ใหม่ */ }
+
+function collectParams(){
+  const params = {};
+  for (const field of currentFields){
+    const el = $("in-" + field.key);
+    const v = el ? parseFloat(el.value) : NaN;
+    if (!Number.isNaN(v)) params[field.key] = v;
+  }
+  if (biasSel.value === "fixed" || biasSel.value === "feedback") params.rs = 0;
+  return params;
+}
+
+function fmt(v, unit){
+  if (v === null || v === undefined) return "—";
+  return parseFloat(Number(v).toFixed(4)) + " " + unit;
+}
+
+function setStatus(text, cls){
+  const b = $("statusBadge");
+  b.textContent = text; b.className = "badge " + cls;
+}
+
+async function calculate(){
+  const body = {device: deviceSel.value, bias: biasSel.value, params: collectParams()};
+  try {
+    const resp = await fetch("/api/solve", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+    const data = await resp.json();
+    if (!resp.ok){
+      lastResult = null;
+      setStatus("ERROR", "error");
+      $("msgLine").textContent = "Input ไม่ถูกต้อง: " + (data.error || resp.status);
+      for (const id of ["v-idq","v-vgsq","v-vdsq","v-vg","v-vs","v-vd"]) $(id).textContent = "—";
+      $("eqLine").textContent = "—";
+      drawAll();
+      return;
+    }
+    lastResult = data;
+    renderResult(data);
+    drawAll();
+  } catch (err){
+    setStatus("ERROR", "error");
+    $("msgLine").textContent = "ติดต่อเซิร์ฟเวอร์ไม่ได้: " + err;
+  }
+}
+
+function renderResult(r){
+  setStatus(r.status, r.status.toLowerCase());
+  $("v-idq").textContent = fmt(r.idq_ma, "mA");
+  $("v-vgsq").textContent = fmt(r.vgsq_v, "V");
+  $("v-vdsq").textContent = fmt(r.vdsq_v, "V");
+  $("v-vg").textContent = fmt(r.vg_v, "V");
+  $("v-vs").textContent = fmt(r.vs_v, "V");
+  $("v-vd").textContent = fmt(r.vd_v, "V");
+  const devEq = r.device === "emos"
+    ? "ID = K(VGS−VT)²"
+    : "ID = IDSS(1−VGS/VP)²";
+  const biasEq = r.bias === "fixed"
+    ? `VGS = VG = ${r.vg0_v} V`
+    : `VGS = ${r.vg0_v} − ID×${r.reff_kohm} (V, mA, kΩ)`;
+  $("eqLine").textContent = `${DEVICE_LABEL[r.device]} / ${BIAS_LABEL[r.bias]} (${r.case}) · ${devEq} · ${biasEq}`;
+  $("msgLine").textContent = r.message +
+    (r.saturation_limit_v !== null && r.saturation_limit_v !== undefined
+      ? ` เกณฑ์ Saturation: VDSQ ต้อง ≥ ${r.saturation_limit_v} V` : "");
+}
+
+/* ---------- canvas plotting ---------- */
+function setupCanvas(cv){
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 600, h = 320;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {ctx, w, h};
+}
+function tickFmt(v){
+  if (Math.abs(v) >= 100) return String(Math.round(v));
+  return String(parseFloat(v.toFixed(2)));
+}
+function star(ctx, x, y){
+  ctx.save(); ctx.translate(x, y); ctx.fillStyle = "#d32f2f"; ctx.beginPath();
+  for (let i = 0; i < 10; i++){
+    const r = i % 2 === 0 ? 11 : 4.5;
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const px = r * Math.cos(a), py = r * Math.sin(a);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function drawChart(cv, xLabel, yLabel, series, q, xRange, yRange){
+  const {ctx, w, h} = setupCanvas(cv);
+  const L = 58, R = 14, T = 14, B = 42;
+  const pw = w - L - R, ph = h - T - B;
+  const [x0, x1] = xRange, [y0, y1] = yRange;
+  const X = v => L + (v - x0) / (x1 - x0) * pw;
+  const Y = v => T + (y1 - v) / (y1 - y0) * ph;
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = "12px Tahoma, Arial, sans-serif";
+  ctx.strokeStyle = "#d7e3ec"; ctx.fillStyle = "#486275"; ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++){
+    const xv = x0 + (x1 - x0) * i / 5;
+    ctx.beginPath(); ctx.moveTo(X(xv), T); ctx.lineTo(X(xv), T + ph); ctx.stroke();
+    ctx.fillText(tickFmt(xv), X(xv) - 10, T + ph + 16);
+    const yv = y0 + (y1 - y0) * i / 5;
+    ctx.beginPath(); ctx.moveTo(L, Y(yv)); ctx.lineTo(L + pw, Y(yv)); ctx.stroke();
+    ctx.fillText(tickFmt(yv), 6, Y(yv) + 4);
+  }
+  ctx.strokeStyle = "#547087"; ctx.strokeRect(L, T, pw, ph);
+  ctx.fillStyle = "#17344b"; ctx.font = "bold 12px Tahoma, Arial, sans-serif";
+  ctx.fillText(yLabel, 6, T - 2);
+  ctx.fillText(xLabel, L + pw - 90, h - 4);
+  for (const s of series){
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 2; ctx.beginPath();
+    s.points.forEach((pt, i) => {
+      const px = X(pt[0]), py = Y(pt[1]);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  }
+  if (q) star(ctx, X(q[0]), Y(q[1]));
+}
+function padRange(a, b, frac){
+  let lo = a, hi = b;
+  if (hi - lo < 1e-9){ hi = lo + 1; }
+  const d = (hi - lo) * frac;
+  return [lo - d, hi + d];
+}
+function drawAll(){
+  const tc = $("transferCanvas"), lc = $("loadCanvas");
+  if (!lastResult){
+    for (const cv of [tc, lc]){
+      const {ctx, w, h} = setupCanvas(cv);
+      ctx.clearRect(0, 0, w, h);
+      ctx.font = "14px Tahoma, Arial, sans-serif"; ctx.fillStyle = "#486275";
+      ctx.fillText("ยังไม่มีผลคำนวณที่ถูกต้อง — ตรวจค่า Input แล้วกดคำนวณ", 18, 40);
+    }
+    return;
+  }
+  const r = lastResult;
+  // Transfer + bias line
+  const tr = r.transfer;
+  const allY = tr.points.map(p => p[1]).concat(tr.bias_line.points.map(p => p[1]));
+  if (r.idq_ma !== null) allY.push(r.idq_ma);
+  let yMax = Math.max(...allY.filter(v => v > 0), 0);
+  if (yMax <= 0) yMax = 1;
+  const series = [
+    {points: tr.points, color: "#1565c0", width: 2.5},
+    {points: tr.bias_line.points, color: "#e67e22", width: 2.5}
+  ];
+  const q1 = r.idq_ma !== null ? [r.vgsq_v, r.idq_ma] : null;
+  drawChart(tc, "VGS (V)", "ID (mA)", series, q1,
+    padRange(tr.x_min, tr.x_max, 0.04), [0, yMax * 1.12]);
+  // Drain load line
+  const ll = r.load_line;
+  const lxMax = Math.max(...ll.points.map(p => p[0]), r.vdsq_v || 0, 1);
+  const lyMax = Math.max(...ll.points.map(p => p[1]), r.idq_ma || 0, 1);
+  const q2 = r.idq_ma !== null ? [r.vdsq_v, r.idq_ma] : null;
+  drawChart(lc, "VDS (V)", "ID (mA)",
+    [{points: ll.points, color: "#6a3fb5", width: 2.5}], q2,
+    [0, lxMax * 1.1], [0, lyMax * 1.15]);
+}
+
+/* ---------- init ---------- */
+function loadPreset(code){
+  const preset = PRESETS[code];
+  if (!preset) return;
+  deviceSel.value = preset.device;
+  populateBias();
+  biasSel.value = preset.bias;
+  renderFields(preset.params);
+  calculate();
+}
+
+for (const code of Object.keys(PRESETS).sort()){
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.textContent = code; btn.dataset.code = code;
+  btn.addEventListener("click", () => loadPreset(code));
+  $("presetButtons").appendChild(btn);
+}
+
+deviceSel.addEventListener("change", () => {
+  populateBias();
+  loadPreset(comboToCase(deviceSel.value, biasSel.value));
+});
+biasSel.addEventListener("change", () => loadPreset(comboToCase(deviceSel.value, biasSel.value)));
+$("calcBtn").addEventListener("click", calculate);
+window.addEventListener("resize", drawAll);
+
+populateBias();
+loadPreset("EE02");
+</script>
+</body>
+</html>
