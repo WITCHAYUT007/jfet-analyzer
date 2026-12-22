@@ -26,7 +26,11 @@
 aside{background:linear-gradient(180deg,#10263f,#0c1d31);color:#fff;border-radius:14px;padding:26px;align-self:start;position:sticky;top:16px;box-shadow:0 2px 10px rgba(16,54,88,.15)}
 .aside-title{font-size:1.55rem;margin:0 0 16px;line-height:1.35}
 aside label{display:block;font-size:1.14rem;font-weight:700;margin:16px 0 6px}
-aside select,aside input{width:100%;padding:12px 14px;border:1px solid #38597a;border-radius:9px;font-size:1.16rem;background:rgba(255,255,255,.06);color:#fff}
+aside select,aside input{width:100%;padding:12px 14px;border:1px solid #38597a;border-radius:9px;font-size:1.16rem;background:rgba(255,255,255,.06);color:#fff;transition:border-color .25s ease,background .25s ease}
+#fields fieldset{animation:fadeSlide .35s ease}
+@keyframes fadeSlide{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes bump{0%{transform:scale(1)}35%{transform:scale(1.015)}100%{transform:scale(1)}}
+#resultCard.bump{animation:bump .5s ease}
 aside select option{color:#17344b}
 .inputwrap{position:relative}
 .inputwrap .unitbadge{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:.88rem;color:#9fb8cc;pointer-events:none}
@@ -157,7 +161,7 @@ body.dark .infobox{background:#123326;border-color:#1f7a54;color:#d8f3e6}
       </section>
     </div>
 
-    <section class="card">
+    <section class="card" id="resultCard">
       <h2>ผลจุดทำงาน (Q-point)<span class="badge" id="statusBadge">—</span><span class="casechip" id="caseChip2">EE02</span></h2>
       <div class="qgrid">
         <div class="qcard highlight"><div class="qicon">⚡</div><div><div class="k">I<sub>DQ</sub></div><div class="v" id="v-idq">—</div></div></div>
@@ -328,26 +332,57 @@ async function calculate(){
       $("msgLine").textContent = "✕ Input ไม่ถูกต้อง: " + (data.error || resp.status);
       for (const id of ["v-idq","v-vgsq","v-vdsq","v-vg","v-vs","v-vd"]) $(id).textContent = "—";
       $("eqLine").textContent = "—";
+      if (valueRaf) cancelAnimationFrame(valueRaf);
+      if (graphRaf) cancelAnimationFrame(graphRaf);
+      lastVals = {}; currentState = null;
       drawAll();
       return;
     }
     lastResult = data;
     renderResult(data);
-    drawAll();
+    animateGraphs(data);
   } catch (err){
     setStatus("✕ ERROR", "error");
     $("msgLine").textContent = "✕ ติดต่อเซิร์ฟเวอร์ไม่ได้: " + err;
   }
 }
 
+let lastVals = {};
+let valueRaf = null;
+let graphRaf = null;
+let currentState = null;
+const VAL_FIELDS = [["idq","v-idq","mA"],["vgsq","v-vgsq","V"],["vdsq","v-vdsq","V"],["vg","v-vg","V"],["vs","v-vs","V"],["vd","v-vd","V"]];
+function easeInOutCubic(t){ return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function setValTexts(vals){
+  for (const [key, id, unit] of VAL_FIELDS) $(id).textContent = fmt(vals[key], unit);
+}
+function animateValues(targets){
+  const from = {...lastVals};
+  const canAnim = VAL_FIELDS.every(([k]) => from[k] !== null && from[k] !== undefined && targets[k] !== null && targets[k] !== undefined);
+  if (valueRaf) cancelAnimationFrame(valueRaf);
+  if (!canAnim){
+    setValTexts(targets);
+    lastVals = {...targets};
+    return;
+  }
+  const start = performance.now(), dur = 550;
+  const frame = now => {
+    const t = easeInOutCubic(Math.min(1, (now - start) / dur));
+    const cur = {};
+    for (const [k] of VAL_FIELDS) cur[k] = from[k] + (targets[k] - from[k]) * t;
+    setValTexts(cur);
+    lastVals = cur;
+    if (t < 1) valueRaf = requestAnimationFrame(frame);
+    else { setValTexts(targets); lastVals = {...targets}; }
+  };
+  valueRaf = requestAnimationFrame(frame);
+}
+
 function renderResult(r){
   setStatus(STATUS_PILL[r.status] || r.status, r.status.toLowerCase());
-  $("v-idq").textContent = fmt(r.idq_ma, "mA");
-  $("v-vgsq").textContent = fmt(r.vgsq_v, "V");
-  $("v-vdsq").textContent = fmt(r.vdsq_v, "V");
-  $("v-vg").textContent = fmt(r.vg_v, "V");
-  $("v-vs").textContent = fmt(r.vs_v, "V");
-  $("v-vd").textContent = fmt(r.vd_v, "V");
+  animateValues({idq: r.idq_ma, vgsq: r.vgsq_v, vdsq: r.vdsq_v, vg: r.vg_v, vs: r.vs_v, vd: r.vd_v});
+  const rc = $("resultCard");
+  rc.classList.remove("bump"); void rc.offsetWidth; rc.classList.add("bump");
   const devEq = r.device === "emos"
     ? "ID = K(VGS−VT)²"
     : "ID = IDSS(1−VGS/VP)²";
@@ -435,6 +470,8 @@ function drawChart(cv, xLabel, yLabel, series, q, xRange, yRange, opts){
   ctx.fillText(yLabel, 6, 12);
   ctx.fillText(xLabel, L + pw - 90, h - 4);
   for (const s of series){
+    ctx.save();
+    if (s.alpha !== undefined) ctx.globalAlpha = s.alpha;
     if (s.fill && s.points.length > 1){
       ctx.beginPath();
       s.points.forEach((pt, i) => { i === 0 ? ctx.moveTo(X(pt[0]), Y(pt[1])) : ctx.lineTo(X(pt[0]), Y(pt[1])); });
@@ -448,6 +485,7 @@ function drawChart(cv, xLabel, yLabel, series, q, xRange, yRange, opts){
       i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
     });
     ctx.stroke();
+    ctx.restore();
   }
   if (q){
     star(ctx, X(q[0]), Y(q[1]));
@@ -460,9 +498,82 @@ function padRange(a, b, frac){
   const d = (hi - lo) * frac;
   return [lo - d, hi + d];
 }
+function buildGraphState(r){
+  const tr = r.transfer;
+  const allY = tr.points.map(p => p[1]).concat(tr.bias_line.points.map(p => p[1]));
+  if (r.idq_ma !== null) allY.push(r.idq_ma);
+  let yMax = Math.max(...allY.filter(v => v > 0), 0);
+  if (yMax <= 0) yMax = 1;
+  const [tx0, tx1] = padRange(tr.x_min, tr.x_max, 0.04);
+  const ll = r.load_line;
+  const lxMax = Math.max(...ll.points.map(p => p[0]), r.vdsq_v || 0, 1);
+  const lyMax = Math.max(...ll.points.map(p => p[1]), r.idq_ma || 0, 1);
+  return {
+    tx0, tx1, ty1: yMax * 1.12, tPoints: tr.points,
+    biasPoints: tr.bias_line.points, biasAlpha: 1, biasOldPoints: null, biasOldAlpha: 0,
+    lx1: lxMax * 1.1, ly1: lyMax * 1.15, lPoints: ll.points,
+    loadAlpha: 1, loadOldPoints: null, loadOldAlpha: 0,
+    q1: r.idq_ma !== null ? [r.vgsq_v, r.idq_ma] : null,
+    q2: r.idq_ma !== null ? [r.vdsq_v, r.idq_ma] : null
+  };
+}
+function lerp(a, b, t){ return a + (b - a) * t; }
+function lerpPoints(a, b, t){
+  if (!a || !b || a.length !== b.length) return null;
+  return a.map((p, i) => [lerp(p[0], b[i][0], t), lerp(p[1], b[i][1], t)]);
+}
+function interpState(a, b, t){
+  const s = {
+    tx0: lerp(a.tx0, b.tx0, t), tx1: lerp(a.tx1, b.tx1, t), ty1: lerp(a.ty1, b.ty1, t),
+    lx1: lerp(a.lx1, b.lx1, t), ly1: lerp(a.ly1, b.ly1, t)
+  };
+  s.tPoints = lerpPoints(a.tPoints, b.tPoints, t) || b.tPoints;
+  const lb = lerpPoints(a.biasPoints, b.biasPoints, t);
+  if (lb){ s.biasPoints = lb; s.biasAlpha = 1; s.biasOldPoints = null; s.biasOldAlpha = 0; }
+  else { s.biasPoints = b.biasPoints; s.biasAlpha = t; s.biasOldPoints = a.biasPoints; s.biasOldAlpha = 1 - t; }
+  const llp = lerpPoints(a.lPoints, b.lPoints, t);
+  if (llp){ s.lPoints = llp; s.loadAlpha = 1; s.loadOldPoints = null; s.loadOldAlpha = 0; }
+  else { s.lPoints = b.lPoints; s.loadAlpha = t; s.loadOldPoints = a.lPoints; s.loadOldAlpha = 1 - t; }
+  s.q1 = (a.q1 && b.q1) ? [lerp(a.q1[0], b.q1[0], t), lerp(a.q1[1], b.q1[1], t)] : (t < 0.5 ? a.q1 : b.q1);
+  s.q2 = (a.q2 && b.q2) ? [lerp(a.q2[0], b.q2[0], t), lerp(a.q2[1], b.q2[1], t)] : (t < 0.5 ? a.q2 : b.q2);
+  return s;
+}
+function drawState(s){
+  const tc = $("transferCanvas"), lc = $("loadCanvas");
+  const series = [{points: s.tPoints, color: "#1565c0", width: 2.5, fill: true}];
+  if (s.biasOldPoints) series.push({points: s.biasOldPoints, color: "#e67e22", width: 2.5, alpha: s.biasOldAlpha});
+  series.push({points: s.biasPoints, color: "#e67e22", width: 2.5, alpha: s.biasAlpha});
+  drawChart(tc, "VGS (V)", "ID (mA)", series, s.q1, [s.tx0, s.tx1], [0, s.ty1],
+    {showGrid: !gridOff.has("transferCanvas"),
+     qLabel: s.q1 ? `(VGSQ: ${fmtNum(s.q1[0])}V, IDQ: ${fmtNum(s.q1[1])}mA)` : null});
+  const lseries = [];
+  if (s.loadOldPoints) lseries.push({points: s.loadOldPoints, color: "#6a3fb5", width: 2.5, alpha: s.loadOldAlpha});
+  lseries.push({points: s.lPoints, color: "#6a3fb5", width: 2.5, alpha: s.loadAlpha});
+  drawChart(lc, "VDS (V)", "ID (mA)", lseries, s.q2, [0, s.lx1], [0, s.ly1],
+    {showGrid: !gridOff.has("loadCanvas"),
+     qLabel: s.q2 ? `(VDSQ: ${fmtNum(s.q2[0])}V, IDQ: ${fmtNum(s.q2[1])}mA)` : null});
+}
+function animateGraphs(r){
+  const target = buildGraphState(r);
+  if (graphRaf) cancelAnimationFrame(graphRaf);
+  if (!currentState){ currentState = target; drawState(target); return; }
+  const from = JSON.parse(JSON.stringify(currentState));
+  const start = performance.now(), dur = 550;
+  const frame = now => {
+    const t = easeInOutCubic(Math.min(1, (now - start) / dur));
+    const s = interpState(from, target, t);
+    currentState = s;
+    drawState(s);
+    if (t < 1) graphRaf = requestAnimationFrame(frame);
+    else { currentState = target; drawState(target); }
+  };
+  graphRaf = requestAnimationFrame(frame);
+}
 function drawAll(){
+  if (graphRaf) cancelAnimationFrame(graphRaf);
   const tc = $("transferCanvas"), lc = $("loadCanvas");
   if (!lastResult){
+    currentState = null;
     for (const cv of [tc, lc]){
       const {ctx, w, h} = setupCanvas(cv);
       ctx.clearRect(0, 0, w, h);
@@ -471,30 +582,8 @@ function drawAll(){
     }
     return;
   }
-  const r = lastResult;
-  const tr = r.transfer;
-  const allY = tr.points.map(p => p[1]).concat(tr.bias_line.points.map(p => p[1]));
-  if (r.idq_ma !== null) allY.push(r.idq_ma);
-  let yMax = Math.max(...allY.filter(v => v > 0), 0);
-  if (yMax <= 0) yMax = 1;
-  const series = [
-    {points: tr.points, color: "#1565c0", width: 2.5, fill: true},
-    {points: tr.bias_line.points, color: "#e67e22", width: 2.5}
-  ];
-  const q1 = r.idq_ma !== null ? [r.vgsq_v, r.idq_ma] : null;
-  drawChart(tc, "VGS (V)", "ID (mA)", series, q1,
-    padRange(tr.x_min, tr.x_max, 0.04), [0, yMax * 1.12],
-    {showGrid: !gridOff.has("transferCanvas"),
-     qLabel: q1 ? `(VGSQ: ${fmtNum(r.vgsq_v)}V, IDQ: ${fmtNum(r.idq_ma)}mA)` : null});
-  const ll = r.load_line;
-  const lxMax = Math.max(...ll.points.map(p => p[0]), r.vdsq_v || 0, 1);
-  const lyMax = Math.max(...ll.points.map(p => p[1]), r.idq_ma || 0, 1);
-  const q2 = r.idq_ma !== null ? [r.vdsq_v, r.idq_ma] : null;
-  drawChart(lc, "VDS (V)", "ID (mA)",
-    [{points: ll.points, color: "#6a3fb5", width: 2.5}], q2,
-    [0, lxMax * 1.1], [0, lyMax * 1.15],
-    {showGrid: !gridOff.has("loadCanvas"),
-     qLabel: q2 ? `(VDSQ: ${fmtNum(r.vdsq_v)}V, IDQ: ${fmtNum(r.idq_ma)}mA)` : null});
+  currentState = buildGraphState(lastResult);
+  drawState(currentState);
 }
 
 /* ---------- init ---------- */
